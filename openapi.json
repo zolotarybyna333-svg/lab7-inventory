@@ -1,0 +1,145 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Inventory Service API",
+    "version": "1.0.0",
+    "description": "REST API сервісу інвентаризації (Лабораторна робота №7)"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000"
+    }
+  ],
+  "paths": {
+    "/register": {
+      "post": {
+        "summary": "Реєстрація нової речі",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["inventory_name"],
+                "properties": {
+                  "inventory_name": { "type": "string", "example": "Laptop" },
+                  "description": { "type": "string", "example": "MacBook Pro 14" },
+                  "photo": { "type": "string", "format": "binary" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Річ успішно створена" },
+          "400": { "description": "Некоректні дані або відсутня назва" }
+        }
+      }
+    },
+    "/inventory": {
+      "get": {
+        "summary": "Отримати список усіх речей",
+        "responses": {
+          "200": { "description": "JSON-масив усіх зареєстрованих речей" }
+        }
+      }
+    },
+    "/inventory/{id}": {
+      "get": {
+        "summary": "Отримати інформацію про річ за ID",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Інформація про річ" },
+          "404": { "description": "Річ не знайдена" }
+        }
+      },
+      "put": {
+        "summary": "Оновити назву та/або опис речі",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "inventory_name": { "type": "string", "example": "Updated Laptop" },
+                  "description": { "type": "string", "example": "New description" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Річ оновлена" },
+          "400": { "description": "Некоректні дані" },
+          "404": { "description": "Річ не знайдена" }
+        }
+      },
+      "delete": {
+        "summary": "Видалити річ за ID",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "204": { "description": "Річ видалена" },
+          "404": { "description": "Річ не знайдена" }
+        }
+      }
+    },
+    "/inventory/{id}/photo": {
+      "get": {
+        "summary": "Отримати фотографію речі",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Файл зображення" },
+          "404": { "description": "Річ або фото не знайдено" }
+        }
+      },
+      "put": {
+        "summary": "Оновити фотографію речі",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["photo"],
+                "properties": {
+                  "photo": { "type": "string", "format": "binary" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Фото оновлено" },
+          "400": { "description": "Файл не передано або не є зображенням" },
+          "404": { "description": "Річ не знайдена" }
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "summary": "Пошук речі за ID",
+        "parameters": [
+          { "name": "id", "in": "query", "required": true, "schema": { "type": "integer" } },
+          { "name": "includePhoto", "in": "query", "required": false, "schema": { "type": "string", "enum": ["on", "true"] } }
+        ],
+        "responses": {
+          "200": { "description": "Знайдена річ" },
+          "404": { "description": "Річ не знайдена" }
+        }
+      }
+    }
+  }
+}

@@ -6,6 +6,7 @@ import { Command } from 'commander';
 import express from 'express';
 import multer from 'multer';
 import pg from 'pg';
+import swaggerUi from 'swagger-ui-express';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -286,6 +287,12 @@ app.route('/search')
     }
   })
   .all((req, res) => res.set('Allow', 'GET').status(405).json({ error: 'Method Not Allowed' }));
+
+//Документація Swagger UI
+const swaggerDocument = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'openapi.json'), 'utf8')
+);
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 async function startServer() {
   try {
