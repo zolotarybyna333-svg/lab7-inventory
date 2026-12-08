@@ -85,6 +85,47 @@ app.route('/SearchForm.html')
   .get((req, res) => res.sendFile(path.join(__dirname, 'SearchForm.html')))
   .all((req, res) => res.set('Allow', 'GET').status(405).json({ error: 'Method Not Allowed' }));
 
+//Реєстрація речі та список усіх речей
+app.route('/register')
+  .post((req, res) => {
+    upload.single('photo')(req, res, async (err) => {
+      if (err) {
+        return res.status(400).json({ error: 'Invalid file upload. Only image files are allowed.' });
+      }
+
+      const { inventory_name, description } = req.body || {};
+      if (!inventory_name || String(inventory_name).trim() === '') {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        return res.status(400).json({ error: 'inventory_name is required' });
+      }
+
+      try {
+        const photoFilename = req.file ? req.file.filename : null;
+        const result = await pool.query(
+          'INSERT INTO inventory (inventory_name, description, photo) VALUES ($1, $2, $3) RETURNING *',
+          [String(inventory_name).trim(), description || '', photoFilename]
+        );
+        res.status(201).json(formatItem(result.rows[0], req));
+      } catch (dbErr) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        console.error(dbErr);
+        res.status(500).json({ error: 'Database error' });
+      }
+    });
+  })
+  .all((req, res) => res.set('Allow', 'POST').status(405).json({ error: 'Method Not Allowed' }));
+
+app.route('/inventory')
+  .get(async (req, res) => {
+    try {
+      const result = await pool.query('SELECT * FROM inventory ORDER BY id ASC');
+      res.status(200).json(result.rows.map((row) => formatItem(row, req)));
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: 'Database error' });
+    }
+  })
+  .all((req, res) => res.set('Allow', 'GET').status(405).json({ error: 'Method Not Allowed' }));
 
 async function startServer() {
   try {
