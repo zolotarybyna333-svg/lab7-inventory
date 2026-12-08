@@ -127,6 +127,71 @@ app.route('/inventory')
   })
   .all((req, res) => res.set('Allow', 'GET').status(405).json({ error: 'Method Not Allowed' }));
 
+// Операції з конкретною річчю за ID
+app.route('/inventory/:id')
+  .get(async (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid inventory ID' });
+
+    try {
+      const result = await pool.query('SELECT * FROM inventory WHERE id = $1', [id]);
+      if (result.rows.length === 0) return res.status(404).json({ error: 'Item not found' });
+      res.status(200).json(formatItem(result.rows[0], req));
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: 'Database error' });
+    }
+  })
+  .put(async (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid inventory ID' });
+
+    const { inventory_name, description } = req.body || {};
+    if (inventory_name === undefined && description === undefined) {
+      return res.status(400).json({ error: 'Provide inventory_name or description to update' });
+    }
+    if (inventory_name !== undefined && String(inventory_name).trim() === '') {
+      return res.status(400).json({ error: 'inventory_name cannot be empty' });
+    }
+
+    try {
+      const existing = await pool.query('SELECT * FROM inventory WHERE id = $1', [id]);
+      if (existing.rows.length === 0) return res.status(404).json({ error: 'Item not found' });
+
+      const current = existing.rows[0];
+      const newName = inventory_name !== undefined ? String(inventory_name).trim() : current.inventory_name;
+      const newDesc = description !== undefined ? description : current.description;
+
+      const updated = await pool.query(
+        'UPDATE inventory SET inventory_name = $1, description = $2 WHERE id = $3 RETURNING *',
+        [newName, newDesc, id]
+      );
+      res.status(200).json(formatItem(updated.rows[0], req));
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: 'Database error' });
+    }
+  })
+  .delete(async (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid inventory ID' });
+
+    try {
+      const deleted = await pool.query('DELETE FROM inventory WHERE id = $1 RETURNING *', [id]);
+      if (deleted.rows.length === 0) return res.status(404).json({ error: 'Item not found' });
+
+      const item = deleted.rows[0];
+      if (item.photo) {
+        fs.unlink(path.join(cacheDir, item.photo), () => {});
+      }
+      res.status(204).send();
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: 'Database error' });
+    }
+  })
+  .all((req, res) => res.set('Allow', 'GET, PUT, DELETE').status(405).json({ error: 'Method Not Allowed' }));
+  
 async function startServer() {
   try {
     await pool.query(`
