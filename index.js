@@ -78,11 +78,11 @@ app.get('/', (req, res) => {
 
 //HTML-форми
 app.route('/RegisterForm.html')
-  .get((req, res) => res.sendFile(path.join(__dirname, 'RegisterForm.html')))
+  .get((req, res) => res.sendFile(path.join(__dirname, 'public', 'RegisterForm.html')))
   .all((req, res) => res.set('Allow', 'GET').status(405).json({ error: 'Method Not Allowed' }));
 
 app.route('/SearchForm.html')
-  .get((req, res) => res.sendFile(path.join(__dirname, 'SearchForm.html')))
+  .get((req, res) => res.sendFile(path.join(__dirname, 'public', 'SearchForm.html')))
   .all((req, res) => res.set('Allow', 'GET').status(405).json({ error: 'Method Not Allowed' }));
 
 //Реєстрація речі та список усіх речей
@@ -191,7 +191,73 @@ app.route('/inventory/:id')
     }
   })
   .all((req, res) => res.set('Allow', 'GET, PUT, DELETE').status(405).json({ error: 'Method Not Allowed' }));
-  
+
+//Отримання та заміна фото речі
+app.route('/inventory/:id/photo')
+  // Отримати файл фотографії
+  .get(async (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid inventory ID' });
+
+    try {
+      const result = await pool.query('SELECT photo FROM inventory WHERE id = $1', [id]);
+      if (result.rows.length === 0) return res.status(404).json({ error: 'Item not found' });
+
+      const photoFilename = result.rows[0].photo;
+      if (!photoFilename) return res.status(404).json({ error: 'Photo not found for this item' });
+
+      const photoPath = path.join(cacheDir, photoFilename);
+      if (!fs.existsSync(photoPath)) {
+        return res.status(404).json({ error: 'Photo file missing on server' });
+      }
+
+      res.sendFile(photoPath);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: 'Database error' });
+    }
+  })
+  // Замінити фотографію речі
+  .put((req, res) => {
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid inventory ID' });
+
+    upload.single('photo')(req, res, async (err) => {
+      if (err) {
+        return res.status(400).json({ error: 'Invalid file upload. Only image files are allowed.' });
+      }
+      if (!req.file) {
+        return res.status(400).json({ error: 'Photo file is required' });
+      }
+
+      try {
+        const existing = await pool.query('SELECT * FROM inventory WHERE id = $1', [id]);
+        if (existing.rows.length === 0) {
+          fs.unlink(req.file.path, () => {});
+          return res.status(404).json({ error: 'Item not found' });
+        }
+
+        const oldPhoto = existing.rows[0].photo;
+        const updated = await pool.query(
+          'UPDATE inventory SET photo = $1 WHERE id = $2 RETURNING *',
+          [req.file.filename, id]
+        );
+
+        // Видаляємо старий файл фото, якщо він існував
+        if (oldPhoto) {
+          fs.unlink(path.join(cacheDir, oldPhoto), () => {});
+        }
+
+        res.status(200).json(formatItem(updated.rows[0], req));
+      } catch (dbErr) {
+        fs.unlink(req.file.path, () => {});
+        console.error(dbErr);
+        res.status(500).json({ error: 'Database error' });
+      }
+    });
+  })
+  .all((req, res) => res.set('Allow', 'GET, PUT').status(405).json({ error: 'Method Not Allowed' }));
+
 async function startServer() {
   try {
     await pool.query(`
