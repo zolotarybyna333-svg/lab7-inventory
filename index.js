@@ -258,6 +258,35 @@ app.route('/inventory/:id/photo')
   })
   .all((req, res) => res.set('Allow', 'GET, PUT').status(405).json({ error: 'Method Not Allowed' }));
 
+//Пошук речі за ID через HTML-форму
+app.route('/search')
+  .get(async (req, res) => {
+    const id = parseId(req.query.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Valid query parameter id is required' });
+    }
+
+    try {
+      const result = await pool.query('SELECT * FROM inventory WHERE id = $1', [id]);
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: 'Item not found' });
+      }
+
+      const item = formatItem(result.rows[0], req);
+      const includePhoto = req.query.includePhoto === 'on' || req.query.includePhoto === 'true';
+
+      if (!includePhoto) {
+        delete item.photo_url;
+      }
+
+      res.status(200).json(item);
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: 'Database error' });
+    }
+  })
+  .all((req, res) => res.set('Allow', 'GET').status(405).json({ error: 'Method Not Allowed' }));
+
 async function startServer() {
   try {
     await pool.query(`
